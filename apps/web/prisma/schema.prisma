@@ -1,0 +1,475 @@
+// MemoryOS — Personal AI Life Memory Platform
+// Prisma schema for SQLite (local MVP) — mirrors the production PostgreSQL design.
+// Production schema would add pgvector for embeddings and Postgres-specific types.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// USER & AUTH
+// ─────────────────────────────────────────────────────────────────────────────
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  timezone      String   @default("Asia/Calcutta")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  sessions      Session[]
+  events        Event[]
+  memories      Memory[]
+  people        Person[]
+  projects      Project[]
+  places        Place[]
+  topics        Topic[]
+  organizations Organization[]
+  entities      Entity[]
+  media         Media[]
+  rawEvents     RawEvent[]
+  browserEvents BrowserEvent[]
+  stories       Story[]
+  chatSessions  ChatSession[]
+  sources       Source[]
+  auditLogs     AuditLog[]
+  aiUsageLogs   AiUsageLog[]
+  jobs          Job[]
+  sharedStories SharedStoryParticipant[] @relation("SharedStoryParticipants")
+  sharedStoriesAuthored SharedStory[]
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token        String   @unique
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EVENTS — Something that happened in time.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Event {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  startTime       DateTime
+  endTime         DateTime?
+
+  title           String
+  description     String?
+
+  // EventType enum stored as string — extensible
+  eventType       String   @default("other")
+
+  importanceScore Float    @default(0.0)  // 0..1
+  confidenceScore Float    @default(1.0)  // 0..1
+
+  // Provenance
+  sourceType      String   @default("user")  // browser | user | voice | image | calendar | github | email | inference
+  sourceId        String?
+  provenance      String   @default("{}")     // JSON string
+
+  // Soft state
+  isDeleted       Boolean  @default(false)
+  userEdited      Boolean  @default(false)
+  userMarkedImportant Boolean @default(false)
+
+  // Memory decision
+  memoryDecision  String   @default("short_term")  // ignore | short_term | long_term | important
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  memories        Memory[]
+  media           Media[]
+  entityLinks     EntityEvent[]
+  rawEvents       RawEvent[]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MEMORY — Durable, retrievable representation of an event or fact.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Memory {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  memoryType      String   @default("episodic")  // episodic | semantic | relationship | preference | milestone | fact
+  content         String
+
+  eventId         String?
+  event           Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  importance      Float    @default(0.5)
+  confidence      Float    @default(1.0)
+
+  source          String   @default("user")
+  provenance      String   @default("{}")
+
+  // Embedding — stored as JSON array (MVP). Production: pgvector column.
+  embedding       String?
+
+  // Consolidation
+  activityCount   Int      @default(1)
+  lastActivityAt  DateTime @default(now())
+  lastAccessedAt  DateTime @default(now())
+
+  // Conflict tracking
+  hasConflict     Boolean  @default(false)
+  conflictNote    String?
+
+  isDeleted       Boolean  @default(false)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  entityLinks     EntityMemory[]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENTITIES — People, Projects, Places, Topics, Organizations, Objects.
+// Polymorphic relation table avoids many join tables.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Person {
+  id          String   @id @default(cuid())
+  entityId    String  @unique
+  entity      Entity  @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  email       String?
+  phone       String?
+  notes       String?
+  firstMetAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  entityId    String  @unique
+  entity      Entity  @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  status      String   @default("active")  // active | paused | completed | abandoned
+  startedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Place {
+  id          String   @id @default(cuid())
+  entityId    String  @unique
+  entity      Entity  @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  address     String?
+  lat         Float?
+  lng         Float?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  entityId    String  @unique
+  entity      Entity  @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Organization {
+  id          String   @id @default(cuid())
+  entityId    String  @unique
+  entity      Entity  @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Central entity table — typed rows live in Person/Project/Place/Topic/Organization and reference back here.
+// This avoids polymorphic-FK problems and gives a single node for graph relationships.
+model Entity {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entityType  String   // person | project | place | topic | organization | object
+  name        String
+
+  person      Person?
+  project     Project?
+  place       Place?
+  topic       Topic?
+  organization Organization?
+
+  eventLinks  EntityEvent[]
+  memoryLinks EntityMemory[]
+  relationsFrom EntityRelation[] @relation("relFrom")
+  relationsTo   EntityRelation[] @relation("relTo")
+
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, entityType, name])
+}
+
+// Typed relationships between entities: Rahul --KNOWS--> User, Dinner --OCCURRED_AT--> Restaurant
+model EntityRelation {
+  id          String   @id @default(cuid())
+  fromEntityId String
+  toEntityId   String
+  relationType String   // KNOWS | ATTENDED | WORKED_ON | OCCURRED_AT | LEARNED | etc.
+  confidence  Float    @default(1.0)
+  provenance  String   @default("{}")
+  createdAt   DateTime @default(now())
+
+  fromEntity  Entity   @relation("relFrom", fields: [fromEntityId], references: [id], onDelete: Cascade)
+  toEntity    Entity   @relation("relTo", fields: [toEntityId], references: [id], onDelete: Cascade)
+}
+
+// Link events ↔ entities (many-to-many)
+model EntityEvent {
+  id          String   @id @default(cuid())
+  entityId    String
+  eventId     String
+  role        String   @default("subject")  // subject | object | location | etc.
+  createdAt    DateTime @default(now())
+
+  entity      Entity   @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([entityId, eventId, role])
+}
+
+model EntityMemory {
+  id          String   @id @default(cuid())
+  entityId    String
+  memoryId    String
+  createdAt    DateTime @default(now())
+
+  entity      Entity   @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  memory      Memory   @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+
+  @@unique([entityId, memoryId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MEDIA — unified model for image/audio/video/document.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Media {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId     String?
+  event       Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  type        String   // image | audio | video | document
+  storageKey  String   // local path or S3 key
+  mimeType    String
+  size        Int      @default(0)
+  metadata    String   @default("{}")  // JSON: vision-extracted objects, OCR text, transcript, etc.
+  createdAt   DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RAW DATA — inputs to the extraction pipeline.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Raw user-provided input (manual note, voice transcript, image description)
+model RawEvent {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceType  String   // browser_session | manual | voice | image | file
+  payload     String   // JSON
+  processed   Boolean  @default(false)
+  eventId     String?
+  event       Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+}
+
+// Raw browser events (page visits)
+model BrowserEvent {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url         String
+  domain      String
+  title       String
+  visitedAt   DateTime
+  durationSec Int      @default(0)
+  sessionId   String?  // sessionization result
+  processed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STORIES — daily / weekly / monthly / yearly narratives.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Story {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storyType   String   // daily | weekly | monthly | yearly
+  periodStart DateTime
+  periodEnd   DateTime
+  title       String
+  content     String
+  style       String   @default("narrative")
+  eventIds    String   @default("[]")  // JSON array of source event IDs
+  confidence  Float    @default(1.0)
+  isShared    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, storyType, periodStart])
+}
+
+// Shared story — multi-participant memory collection
+model SharedStory {
+  id          String   @id @default(cuid())
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  periodStart DateTime
+  periodEnd   DateTime
+  mergedContent String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  participants SharedStoryParticipant[]
+}
+
+model SharedStoryParticipant {
+  id            String   @id @default(cuid())
+  sharedStoryId String
+  userId        String
+  user          User     @relation("SharedStoryParticipants", fields: [userId], references: [id], onDelete: Cascade)
+  role          String   @default("contributor")
+  contributedContent String?
+  createdAt     DateTime @default(now())
+
+  sharedStory   SharedStory @relation(fields: [sharedStoryId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CHAT — conversations over memory.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ChatSession {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String?
+  messages    ChatMessage[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ChatMessage {
+  id          String   @id @default(cuid())
+  sessionId   String
+  role        String   // user | assistant
+  content     String
+  // Cited memory IDs / event IDs (JSON arrays)
+  citedMemoryIds String @default("[]")
+  citedEventIds  String @default("[]")
+  // Confidence explanation
+  uncertainty String?
+  createdAt   DateTime @default(now())
+
+  session     ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DATA SOURCES — user authorization per source.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Source {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceType  String   // browser | manual | voice | images | gmail | calendar | github | youtube
+  enabled     Boolean  @default(false)
+  config      String   @default("{}")  // JSON: exclusions, intervals, etc.
+  lastSyncAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, sourceType])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PRIVACY & AUDIT
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action      String   // create | update | delete | export | pause | resume
+  resourceType String?
+  resourceId  String?
+  metadata    String   @default("{}")
+  createdAt   DateTime @default(now())
+}
+
+// AI usage tracking — cost control / observability
+model AiUsageLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  provider    String
+  model       String
+  requestType String   // chat | vision | asr | embedding
+  inputTokens Int      @default(0)
+  outputTokens Int     @default(0)
+  latencyMs   Int      @default(0)
+  costUsd     Float    @default(0)
+  success     Boolean  @default(true)
+  errorMessage String?
+  createdAt   DateTime @default(now())
+}
+
+// Job tracking (background tasks) — Celery equivalent in MVP
+model Job {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  jobType     String   // process_browser_session | extract_event | generate_embedding | consolidate | story
+  status      String   @default("pending")  // pending | running | completed | failed
+  payload     String   @default("{}")
+  result      String?
+  attempts    Int      @default(0)
+  errorMessage String?
+  createdAt   DateTime @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+}

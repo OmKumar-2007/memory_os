@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "MemoryOS Capture",
+  "version": "0.1.0",
+  "description": "Capture user-authorized browser activity for your personal MemoryOS life-memory system.",
+  "permissions": ["tabs", "storage", "activeTab", "alarms"],
+  "host_permissions": ["http://localhost:3000/*", "https://memoryos.local/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "MemoryOS"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}

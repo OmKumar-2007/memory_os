@@ -1,0 +1,79 @@
+[
+  {
+    "id": "case-001",
+    "input": {
+      "sourceType": "manual",
+      "text": "I just got the internship offer from OpenAI!",
+      "occurredAt": "2026-08-06T14:32:00Z"
+    },
+    "expected": {
+      "eventType": "achievement",
+      "importanceMin": 0.7,
+      "memoryDecision": "important",
+      "entities": [{ "name": "OpenAI", "type": "organization" }],
+      "shouldRemember": true
+    }
+  },
+  {
+    "id": "case-002",
+    "input": {
+      "sourceType": "manual",
+      "text": "Met Rahul for dinner at Bombay Brasserie. We talked about startups and AI.",
+      "occurredAt": "2026-08-05T20:10:00Z"
+    },
+    "expected": {
+      "eventType": "social",
+      "importanceMin": 0.4,
+      "memoryDecision": ["long_term", "important"],
+      "entities": [
+        { "name": "Rahul", "type": "person" },
+        { "name": "Bombay Brasserie", "type": "place" }
+      ],
+      "shouldRemember": true
+    }
+  },
+  {
+    "id": "case-003",
+    "input": {
+      "sourceType": "browser",
+      "text": "Browser session on google.com — Weather. Duration: 12s. URL: https://google.com/search?q=weather.",
+      "occurredAt": "2026-08-07T08:00:00Z"
+    },
+    "expected": {
+      "eventType": "other",
+      "importanceMax": 0.3,
+      "memoryDecision": "ignore",
+      "shouldRemember": false
+    }
+  },
+  {
+    "id": "case-004",
+    "input": {
+      "sourceType": "voice",
+      "text": "I accidentally called my professor 'dad' during office hours. The whole class laughed.",
+      "occurredAt": "2026-08-07T16:00:00Z"
+    },
+    "expected": {
+      "eventType": "funny",
+      "importanceMin": 0.4,
+      "memoryDecision": "important",
+      "entities": [{ "name": "Professor", "type": "person" }],
+      "shouldRemember": true
+    }
+  },
+  {
+    "id": "case-005",
+    "input": {
+      "sourceType": "manual",
+      "text": "Started building MemoryOS, my personal AI life-memory system.",
+      "occurredAt": "2026-08-04T11:40:00Z"
+    },
+    "expected": {
+      "eventType": ["work", "milestone"],
+      "importanceMin": 0.7,
+      "memoryDecision": "important",
+      "entities": [{ "name": "MemoryOS", "type": "project" }],
+      "shouldRemember": true
+    }
+  }
+]

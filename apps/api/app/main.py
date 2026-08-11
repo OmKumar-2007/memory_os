@@ -1,0 +1,36 @@
+"""MemoryOS — FastAPI application factory."""
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api import api_router
+from app.config import settings
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="MemoryOS API",
+        description="Personal AI life-memory system.",
+        version="0.1.0",
+        docs_url="/docs",
+        redoc_url="/redoc",
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(api_router, prefix="/api")
+
+    @app.get("/health")
+    def health() -> dict:
+        return {"ok": True, "version": "0.1.0"}
+
+    return app
+
+
+app = create_app()
